@@ -1,0 +1,51 @@
+id: ec2_en1992_3
+name: "Eurocódigo 2 Parte 3 — EN 1992-3:2006 (Estanqueidad)"
+full_title: "EN 1992-3:2006 — Estructuras de retención y contención de líquidos — Cl. 7.3.1 (Clases de estanqueidad 0 a 3)"
+version: "2006"
+clause: "Cláusula 7.3.1 (Tabla 7.105 / Límites w_k1)"
+region: "Europa (CEN)"
+load_combination: "Combinación de cargas cuasipermanente con presión hidrostática de servicio"
+scope_disclaimer: >
+  EN 1992-3 regula los criterios de estanqueidad para fisuras pasantes en estructuras de retención y contención de
+  líquidos. Para Clase 1, el límite w_k1 depende del gradiente hidráulico h_D/h (altura de carga hidrostática sobre
+  espesor del muro). En límites cercanos a 0.05–0.10 mm, la fotografía con smartphone sin lente macro carece de
+  resolución física suficiente y se exige microscopio óptico o fisurómetro calibrado.
+
+tightness_classes:
+  clase_0:
+    label: "Clase de estanqueidad 0 — Cierto grado de fuga aceptable o irrelevante"
+    mode: "fixed_limit"
+    limit_mm: 0.30
+    no_through_cracks: false
+    notes:
+      - "Remite a los límites generales de fisuración de EN 1992-1-1 (0.30 mm por defecto para durabilidad)."
+
+  clase_1:
+    label: "Clase de estanqueidad 1 — Fugas limitadas a una pequeña cantidad (fisuras pasantes con autosellado)"
+    mode: "linear_interpolation_hd_h"
+    ratio_min: 5.0
+    limit_at_ratio_min_mm: 0.20
+    ratio_max: 35.0
+    limit_at_ratio_max_mm: 0.05
+    no_through_cracks: false
+    notes:
+      - "w_k1 = 0.20 mm para h_D/h <= 5; w_k1 = 0.05 mm para h_D/h >= 35 (interpolación lineal intermedia). Algunos Anexos Nacionales adoptan ratio_max = 25."
+      - "Aplica a fisuras que atraviesan todo el espesor del elemento donde se espera autosellado; si h_D/h > 20, revisar viabilidad óptica (>= 30 a 100 px/mm)."
+
+  clase_2:
+    label: "Clase de estanqueidad 2 — Fugas mínimas; evitar fisuras pasantes en todo el espesor"
+    mode: "no_through_cracks"
+    limit_mm: null
+    no_through_cracks: true
+    notes:
+      - "Las fisuras que atraviesan todo el espesor deben evitarse (mantener zona comprimida mínima según Cl. 7.3.1(112) o emplear membrana/revestimiento)."
+      - "Cualquier fisura confirmada que pueda ser pasante activa alerta prioritaria de revisión estructural y de estanqueidad."
+
+  clase_3:
+    label: "Clase de estanqueidad 3 — Sin fugas admisibles"
+    mode: "no_through_cracks"
+    limit_mm: null
+    no_through_cracks: true
+    notes:
+      - "No se admiten fugas; exige medidas especiales tales como pretensado o revestimiento/membrana impermeable."
+      - "Cualquier fisura confirmada en el elemento de contención activa alerta crítica inmediata."

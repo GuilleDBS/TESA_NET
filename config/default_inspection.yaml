@@ -1,0 +1,32 @@
+# Configuración operativa por defecto de tesa_inspect (Hito V0.5 + V1.0)
+pipeline:
+  governing_width_metric: "p98"        # p95 | p98 | max_no_junctions
+  min_branch_length_px: 6.0            # Poda topológica de espolones cortos (px)
+  min_crack_area_px: 15                # Área mínima de instancia de fisura (px^2)
+  min_crack_length_px: 10.0            # Longitud euclidiana mínima de instancia (px)
+  junction_exclusion_factor: 1.5       # Radio de exclusión en cruces T y X (múltiplo de r_local)
+  coherence_threshold: 0.30            # Umbral mínimo de coherencia direccional para orientación
+  ml_certainty_threshold: 0.80         # Por debajo de este valor el resultado se marca como incierto
+
+metrology:
+  min_px_per_limit_hard: 3.0           # Bloqueo metrológico duro (< 3 px sobre w_lim)
+  min_px_per_limit_recommended: 5.0    # Umbral recomendado con advertencia intermedia (3..5 px)
+  default_u_seg_px: 0.50               # Incertidumbre tipo B de segmentación (px)
+  default_u_scale_rel_aruco: 0.015     # Incertidumbre relativa de escala con bastidor ArUco 4 marcadores (1.5 %)
+  default_u_scale_rel_manual: 0.025    # Incertidumbre relativa de escala con regla manual 2 puntos (2.5 %)
+  default_u_persp_rel_rectified: 0.005 # Incertidumbre residual tras rectificación proyectiva (0.5 %)
+  default_u_persp_rel_unrectified: 0.035 # Incertidumbre proyectiva sin rectificación (3.5 %)
+  default_u_opt_rel: 0.010             # Distorsión óptica / enfoque (1.0 %)
+
+calibration:
+  aruco_dictionary: "DICT_4X4_50"
+  default_frame_mm: 250.0              # 100.0 (macro <=0.20 mm) o 250.0 (estándar 0.30-0.41 mm)
+  default_marker_size_mm: 30.0
+  max_recommended_tilt_deg: 15.0
+
+vision:
+  tile_size: 224
+  tile_overlap: 0.50
+  roi_prob_threshold: 0.35
+  classic_blackhat_scales: [5, 11, 21, 35]
+  classic_contrast_floor: 12.0

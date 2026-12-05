@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tesa-inspect"
+version = "1.0.0"
+description = "Sistema modular offline de inspección, metrología y evaluación normativa de fisuras en hormigón estructural (ACI 224R-01 y Eurocódigo 2)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [
+    { name = "TESA_NET Team" },
+]
+dependencies = [
+    "numpy>=1.26,<3.0",
+    "scipy>=1.12",
+    "scikit-image>=0.22",
+    "networkx>=3.2",
+    "opencv-contrib-python>=4.9",
+    "pillow>=10.2",
+    "pydantic>=2.6,<3.0",
+    "PyYAML>=6.0",
+    "reportlab>=4.1",
+    "openpyxl>=3.1",
+    "typer>=0.12",
+    "onnxruntime>=1.18",
+]
+
+[project.optional-dependencies]
+desktop = [
+    "PySide6>=6.7",
+]
+build = [
+    "PySide6>=6.7",
+    "pyinstaller>=6.6",
+]
+train = [
+    "tensorflow>=2.16",
+    "scikit-learn>=1.4",
+    "tf2onnx>=1.16",
+    "onnx>=1.16",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "onnx>=1.16",
+    "PySide6>=6.7",
+]
+
+[project.scripts]
+tesa = "tesa_inspect.cli:app"
+tesa-desktop = "tesa_inspect.ui.desktop_qt:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tesa_inspect = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra -q"

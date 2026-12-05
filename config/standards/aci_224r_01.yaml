@@ -1,0 +1,42 @@
+id: aci_224r_01
+name: "ACI 224R-01 (Reapproved 2008)"
+full_title: "Control of Cracking in Concrete Structures — Table 4.1 Guide to Reasonable Crack Widths, Reinforced Concrete Under Service Loads"
+version: "2001 (Reapproved 2008)"
+clause: "Chapter 4, Table 4.1"
+region: "América / Internacional"
+concrete_types_supported:
+  - armado
+load_combination: "Cargas de servicio (flexión en hormigón armado)"
+scope_disclaimer: >
+  Los valores de ACI 224R-01 Tabla 4.1 son guías orientativas de proyecto para fisuración por flexión en hormigón
+  armado bajo cargas de servicio. Según la nota oficial de la Tabla 4.1, se espera que una porción de las fisuras
+  en una estructura exceda estos valores guía. Desde ACI 318-99, el código de diseño sustituyó el límite explícito
+  de ancho de fisura por control de separación de armaduras. Para evaluación de estructuras existentes debe
+  complementarse con ACI 224.1R-07 (actividad de la fisura, causa raíz y patologías asociadas).
+
+exposures:
+  aire_seco_membrana:
+    label: "Aire seco o membrana protectora"
+    limit_mm: 0.41
+    notes:
+      - "Aplica a elementos de hormigón armado en ambiente interior seco o protegidos con membrana impermeable."
+  humedad_suelo:
+    label: "Humedad, aire húmedo o suelo"
+    limit_mm: 0.30
+    notes:
+      - "Aplica a exposición habitual a humedad ambiental, condensación o contacto con suelo no agresivo."
+  quimicos_descongelantes:
+    label: "Químicos descongelantes"
+    limit_mm: 0.18
+    notes:
+      - "Exposición a sales descongelantes; verificar indicios de corrosión o desconchados según ACI 224.1R-07."
+  agua_mar_ciclos:
+    label: "Agua de mar y rociado marino; humedecimiento y secado"
+    limit_mm: 0.15
+    notes:
+      - "Ambiente marino con ciclos de humedecimiento y secado; alta sensibilidad a corrosión por cloruros."
+  retencion_agua:
+    label: "Estructuras de retención de agua (excluyendo tuberías no presurizadas)"
+    limit_mm: 0.10
+    notes:
+      - "Valor guía estricto (0.10 mm); la medición óptica fiable exige escala macro (>= 30 px/mm mínimo, >= 50 px/mm recomendado) o fisurómetro óptico."

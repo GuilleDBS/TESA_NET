@@ -1,0 +1,223 @@
+id: ec2_en1992_1_1_2004
+name: "Eurocódigo 2 — EN 1992-1-1:2004 (Tabla 7.1N)"
+full_title: "EN 1992-1-1:2004 (+AC:2010) — Diseño de estructuras de hormigón — Cl. 7.3.1, Tabla 7.1N (Valores recomendados de w_max)"
+version: "2004 (+AC:2010)"
+clause: "Cláusula 7.3.1, Tabla 7.1N"
+region: "Europa (CEN)"
+concrete_types_supported:
+  - armado
+  - pretensado_no_adherente
+  - pretensado_adherente
+load_combination_by_concrete:
+  armado: "Combinación de cargas cuasipermanente"
+  pretensado_no_adherente: "Combinación de cargas cuasipermanente"
+  pretensado_adherente: "Combinación de cargas frecuente"
+scope_disclaimer: >
+  Los valores de EN 1992-1-1:2004 Tabla 7.1N son valores recomendados de proyecto en Estado Límite de Servicio (ELS)
+  sujetos a modificación por el Anexo Nacional (NDP) de cada país miembro. En evaluación de estructuras existentes,
+  complementar con inspección de durabilidad, estado de carga real y criterios de reparación EN 1504-5 / EN 1504-9.
+
+rules:
+  X0:
+    label: "X0 — Sin riesgo de corrosión ni ataque"
+    armado:
+      limit_mm: 0.40
+      decompression: false
+      notes:
+        - "Nota 1 (Tabla 7.1N): Para clases de exposición X0 y XC1, la abertura de fisura no influye sobre la durabilidad; este límite se fija para garantizar un aspecto aceptable."
+    pretensado_no_adherente:
+      limit_mm: 0.40
+      decompression: false
+      notes:
+        - "Nota 1 (Tabla 7.1N): Límite fijado por criterio de aspecto bajo combinación cuasipermanente."
+    pretensado_adherente:
+      limit_mm: 0.20
+      decompression: false
+      notes:
+        - "Combinación frecuente de cargas para hormigón pretensado con tendones adherentes."
+
+  XC1:
+    label: "XC1 — Corrosión por carbonatación: seco o permanentemente húmedo"
+    armado:
+      limit_mm: 0.40
+      decompression: false
+      notes:
+        - "Nota 1 (Tabla 7.1N): Para clases de exposición X0 y XC1, la abertura de fisura no influye sobre la durabilidad; este límite se fija para garantizar un aspecto aceptable."
+    pretensado_no_adherente:
+      limit_mm: 0.40
+      decompression: false
+      notes:
+        - "Nota 1 (Tabla 7.1N): Límite fijado por criterio de aspecto bajo combinación cuasipermanente."
+    pretensado_adherente:
+      limit_mm: 0.20
+      decompression: false
+      notes:
+        - "Combinación frecuente de cargas para hormigón pretensado con tendones adherentes."
+
+  XC2:
+    label: "XC2 — Corrosión por carbonatación: húmedo, raramente seco"
+    armado:
+      limit_mm: 0.30
+      decompression: false
+      notes: []
+    pretensado_no_adherente:
+      limit_mm: 0.30
+      decompression: false
+      notes: []
+    pretensado_adherente:
+      limit_mm: 0.20
+      decompression: false
+      decompression_quasi_permanent_check: true
+      notes:
+        - "Nota 2 (Tabla 7.1N): Además del límite de 0.20 mm bajo combinación frecuente, debe comprobarse la descompresión bajo la combinación de cargas cuasipermanente."
+
+  XC3:
+    label: "XC3 — Corrosión por carbonatación: humedad moderada"
+    armado:
+      limit_mm: 0.30
+      decompression: false
+      notes: []
+    pretensado_no_adherente:
+      limit_mm: 0.30
+      decompression: false
+      notes: []
+    pretensado_adherente:
+      limit_mm: 0.20
+      decompression: false
+      decompression_quasi_permanent_check: true
+      notes:
+        - "Nota 2 (Tabla 7.1N): Además del límite de 0.20 mm bajo combinación frecuente, debe comprobarse la descompresión bajo la combinación de cargas cuasipermanente."
+
+  XC4:
+    label: "XC4 — Corrosión por carbonatación: ciclos húmedo y seco"
+    armado:
+      limit_mm: 0.30
+      decompression: false
+      notes: []
+    pretensado_no_adherente:
+      limit_mm: 0.30
+      decompression: false
+      notes: []
+    pretensado_adherente:
+      limit_mm: 0.20
+      decompression: false
+      decompression_quasi_permanent_check: true
+      notes:
+        - "Nota 2 (Tabla 7.1N): Además del límite de 0.20 mm bajo combinación frecuente, debe comprobarse la descompresión bajo la combinación de cargas cuasipermanente."
+
+  XD1:
+    label: "XD1 — Cloruros no marinos: humedad moderada"
+    armado:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable (varios anexos europeos lo reducen a 0.20 mm)."
+    pretensado_no_adherente:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable."
+    pretensado_adherente:
+      limit_mm: null
+      decompression: true
+      notes:
+        - "Criterio de DESCOMPRESIÓN (Cl. 7.3.1(5)): los tendones o vainas deben permanecer al menos 25 mm dentro de la zona comprimida bajo combinación frecuente. Cualquier fisura confirmada en zona de armadura activa implica alerta prioritaria."
+
+  XD2:
+    label: "XD2 — Cloruros no marinos: húmedo, raramente seco"
+    armado:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable (varios anexos europeos lo reducen a 0.20 mm)."
+    pretensado_no_adherente:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable."
+    pretensado_adherente:
+      limit_mm: null
+      decompression: true
+      notes:
+        - "Criterio de DESCOMPRESIÓN (Cl. 7.3.1(5)): los tendones o vainas deben permanecer al menos 25 mm dentro de la zona comprimida bajo combinación frecuente."
+
+  XD3:
+    label: "XD3 — Cloruros no marinos: ciclos húmedo y seco"
+    armado:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable (varios anexos europeos lo reducen a 0.20 mm)."
+    pretensado_no_adherente:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable."
+    pretensado_adherente:
+      limit_mm: null
+      decompression: true
+      notes:
+        - "Criterio de DESCOMPRESIÓN (Cl. 7.3.1(5)): los tendones o vainas deben permanecer al menos 25 mm dentro de la zona comprimida bajo combinación frecuente."
+
+  XS1:
+    label: "XS1 — Cloruros de agua de mar: aire marino sin contacto directo"
+    armado:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable (varios anexos europeos lo reducen a 0.20 mm)."
+    pretensado_no_adherente:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable."
+    pretensado_adherente:
+      limit_mm: null
+      decompression: true
+      notes:
+        - "Criterio de DESCOMPRESIÓN (Cl. 7.3.1(5)): los tendones o vainas deben permanecer al menos 25 mm dentro de la zona comprimida bajo combinación frecuente."
+
+  XS2:
+    label: "XS2 — Cloruros de agua de mar: permanentemente sumergido"
+    armado:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable."
+    pretensado_no_adherente:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable."
+    pretensado_adherente:
+      limit_mm: null
+      decompression: true
+      notes:
+        - "Criterio de DESCOMPRESIÓN (Cl. 7.3.1(5)): los tendones o vainas deben permanecer al menos 25 mm dentro de la zona comprimida bajo combinación frecuente."
+
+  XS3:
+    label: "XS3 — Cloruros de agua de mar: zona de mareas, salpicaduras y rociado"
+    armado:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable (varios anexos reducen XS3 a 0.20 mm o 0.10 mm)."
+    pretensado_no_adherente:
+      limit_mm: 0.30
+      decompression: false
+      notes:
+        - "Valor recomendado EN 1992-1-1:2004 Tabla 7.1N (0.30 mm). Verificar Anexo Nacional aplicable."
+    pretensado_adherente:
+      limit_mm: null
+      decompression: true
+      notes:
+        - "Criterio de DESCOMPRESIÓN (Cl. 7.3.1(5)): los tendones o vainas deben permanecer al menos 25 mm dentro de la zona comprimida bajo combinación frecuente."
+
+undefined_exposures:
+  XF1: "EN 1992-1-1:2004 Tabla 7.1N no define un límite explícito de abertura de fisura para clases XF (hielo-deshielo). Consultar el Anexo Nacional aplicable y criterios de durabilidad EN 206."
+  XF2: "EN 1992-1-1:2004 Tabla 7.1N no define un límite explícito de abertura de fisura para clases XF (hielo-deshielo con descongelantes). Consultar el Anexo Nacional aplicable."
+  XF3: "EN 1992-1-1:2004 Tabla 7.1N no define un límite explícito de abertura de fisura para clases XF (hielo-deshielo saturado). Consultar el Anexo Nacional aplicable."
+  XF4: "EN 1992-1-1:2004 Tabla 7.1N no define un límite explícito de abertura de fisura para clases XF (hielo-deshielo saturado con sales). Consultar el Anexo Nacional aplicable."
+  XA1: "EN 1992-1-1:2004 Tabla 7.1N no define un límite explícito para ataque químico XA. Consultar el Anexo Nacional aplicable y evaluar si el ataque químico afecta a la armadura."
+  XA2: "EN 1992-1-1:2004 Tabla 7.1N no define un límite explícito para ataque químico XA. Consultar el Anexo Nacional aplicable y evaluar si el ataque químico afecta a la armadura."
+  XA3: "EN 1992-1-1:2004 Tabla 7.1N no define un límite explícito para ataque químico XA. Consultar el Anexo Nacional aplicable y evaluar si el ataque químico afecta a la armadura."
