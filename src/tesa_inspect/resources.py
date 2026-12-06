@@ -38,6 +38,11 @@ def get_default_config_path() -> Path:
     return get_base_dir() / "config" / "default_inspection.yaml"
 
 
+def get_feedback_taxonomy_path() -> Path:
+    """Ruta al archivo YAML de taxonomía de patologías para el módulo de retroalimentación."""
+    return get_base_dir() / "config" / "feedback_taxonomy.yaml"
+
+
 def load_default_config() -> dict[str, Any]:
     """Carga la configuración por defecto desde YAML."""
     cfg_path = get_default_config_path()

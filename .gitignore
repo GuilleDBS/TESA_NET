@@ -20,14 +20,16 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
-# Inspection run outputs & local models
+# Inspection run outputs, feedback datasets & local models
 runs/
 outputs/
+feedback_dataset/
 *.onnx
 *.keras
 *.h5
 
-# OS / IDE
+# OS / IDE / Jupyter
+.ipynb_checkpoints/
 .DS_Store
 Thumbs.db
 .vscode/

@@ -8,6 +8,7 @@ ROOT = Path(SPECPATH).resolve().parent
 
 datas = [
     (str(ROOT / "config" / "default_inspection.yaml"), "config"),
+    (str(ROOT / "config" / "feedback_taxonomy.yaml"), "config"),
     (str(ROOT / "config" / "standards"), "config/standards"),
 ]
 logo_file = ROOT / "tesa_net_logo.jpeg"

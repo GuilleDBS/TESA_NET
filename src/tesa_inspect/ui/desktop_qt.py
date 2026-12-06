@@ -73,6 +73,7 @@ from tesa_inspect.schemas import (
 )
 from tesa_inspect.standards.guidance import compute_image_governing_priority
 from tesa_inspect.standards.registry import StandardRegistry
+from tesa_inspect.ui.feedback_tab import FeedbackVerificationWidget
 from tesa_inspect.vision.inference_onnx import OnnxInspectionEngine
 
 # Hoja de estilos sobria unificada (morado/borgoña oscuro + gris carbón + fondo blanco, sin azul ni naranja)
@@ -325,7 +326,7 @@ class InspectionWorker(QThread):
 
 
 class TesaDesktopWindow(QMainWindow):
-    """Ventana principal de TESA_NET Desktop (5 pasos: Proyecto -> Lote -> Calibración -> Revisión -> Exportar)."""
+    """Ventana principal de TESA_NET Desktop (6 pasos: Proyecto -> Lote -> Calibración -> Revisión -> Exportar -> Retroalimentación)."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -347,6 +348,7 @@ class TesaDesktopWindow(QMainWindow):
         self._build_step3_calibration_tab()
         self._build_step4_review_tab()
         self._build_step5_export_tab()
+        self._build_step6_feedback_tab()
 
         self._refresh_normative_controls()
 
@@ -1044,6 +1046,8 @@ class TesaDesktopWindow(QMainWindow):
             self.lst_results.addItem(item)
         if artifacts:
             self.lst_results.setCurrentRow(0)
+            self.feedback_tab.set_inspector_name(self.ed_inspector.text().strip())
+            self.feedback_tab.load_from_artifacts(artifacts, run_id="sesion_activa")
 
     def _on_worker_failed(self, err: str) -> None:
         self.btn_run.setEnabled(True)
@@ -1170,9 +1174,19 @@ class TesaDesktopWindow(QMainWindow):
         actions.addWidget(self.btn_open_folder)
         actions.addWidget(self.btn_open_pdf)
         actions.addStretch(1)
+        btn_go_feedback = QPushButton("Continuar al Paso 6 (Retroalimentación) ->")
+        btn_go_feedback.clicked.connect(lambda: self.tabs.setCurrentIndex(5))
+        actions.addWidget(btn_go_feedback)
         root.addLayout(actions)
 
         self.tabs.addTab(page, "5. Exportación")
+
+    # ------------------------------------------------------------------
+    # PASO 6: RETROALIMENTACIÓN Y CURADO DE DATASET
+    # ------------------------------------------------------------------
+    def _build_step6_feedback_tab(self) -> None:
+        self.feedback_tab = FeedbackVerificationWidget(parent=self)
+        self.tabs.addTab(self.feedback_tab, "6. Retroalimentación")
 
     def _browse_output_dir(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Seleccionar carpeta raíz de salida")
@@ -1205,6 +1219,15 @@ class TesaDesktopWindow(QMainWindow):
             self.last_export = out
             self.btn_open_folder.setEnabled(True)
             self.btn_open_pdf.setEnabled(True)
+            self.feedback_tab.set_inspector_name(self.ed_inspector.text().strip())
+            if self.artifacts:
+                self.feedback_tab.load_from_artifacts(
+                    self.artifacts,
+                    run_id=out.manifest.run_id,
+                    run_dir=out.run_store.run_dir,
+                )
+            else:
+                self.feedback_tab.load_from_run(out.run_store.run_dir)
             self.txt_export_log.setPlainText(
                 f"Exportación completada sin errores.\n\n"
                 f"Corrida inmutable: {out.run_store.run_dir.resolve()}\n"

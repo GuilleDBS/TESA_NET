@@ -284,6 +284,7 @@ class ImageInspectionResult(BaseModel):
     filename: str
     relative_path: str
     sha256: str
+    source_path: str | None = None
     metadata: ImageMetadata = Field(default_factory=ImageMetadata)
     qa: ImageQAMetrics
     calibration: CalibrationResult

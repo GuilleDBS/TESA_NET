@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 import typer
 from PIL import Image
 
 from tesa_inspect.calibration.aruco_board import generate_aruco_frame_board
+from tesa_inspect.feedback import (
+    FeedbackDatasetStore,
+    FeedbackDecisionInput,
+    FeedbackSession,
+    PathologyTaxonomy,
+    VerificationDecision,
+)
 from tesa_inspect.io.image_loader import discover_images
 from tesa_inspect.pipeline import InspectionPipeline
 from tesa_inspect.schemas import (
@@ -161,6 +168,267 @@ def launch_desktop() -> None:
     from tesa_inspect.ui.desktop_qt import main
 
     main()
+
+
+feedback_app = typer.Typer(
+    name="feedback",
+    help="Módulo de retroalimentación humana y curado de dataset multi-patología (feedback_dataset/).",
+    no_args_is_help=True,
+)
+app.add_typer(feedback_app, name="feedback")
+
+
+def _open_feedback_session(
+    *,
+    run: Optional[Path],
+    images_dir: Optional[Path],
+    dataset: Path,
+    source_dirs: Optional[list[Path]],
+) -> FeedbackSession:
+    if run is not None and images_dir is not None:
+        raise typer.BadParameter("Indique --run o --images-dir, pero no ambos a la vez.")
+    if run is None and images_dir is None:
+        raise typer.BadParameter("Debe indicar --run (carpeta de corrida o manifest.json) o --images-dir.")
+    if run is not None:
+        return FeedbackSession.from_run(run, dataset_dir=dataset, source_dirs=source_dirs)
+    assert images_dir is not None
+    return FeedbackSession.from_directory(images_dir, dataset_dir=dataset)
+
+
+@feedback_app.command("taxonomy")
+def feedback_taxonomy() -> None:
+    """Muestra la taxonomía de patologías y etiquetas de falsos positivos disponibles (A, B, C, D)."""
+    tax = PathologyTaxonomy()
+    typer.echo(tax.format_catalog_text())
+
+
+@feedback_app.command("export-template")
+def feedback_export_template(
+    run: Optional[Path] = typer.Option(None, "--run", "-r", help="Carpeta de corrida o archivo manifest.json."),
+    images_dir: Optional[Path] = typer.Option(None, "--images-dir", help="Carpeta directa de imágenes limpias (sin manifest)."),
+    output: Path = typer.Option(Path("verificacion_lote.csv"), "--output", "-o", help="Ruta del CSV plantilla."),
+    dataset: Path = typer.Option(Path("feedback_dataset"), "--dataset", "-d", help="Carpeta feedback_dataset existente."),
+    source_dir: Optional[list[Path]] = typer.Option(None, "--source-dir", help="Carpeta(s) con las imágenes originales limpias."),
+) -> None:
+    """Genera una plantilla CSV con todas las imágenes de la corrida para completar Verifica y Tipo de patología."""
+    session = _open_feedback_session(run=run, images_dir=images_dir, dataset=dataset, source_dirs=source_dir)
+    out_path = session.export_verification_template_csv(output)
+    typer.echo(f"Plantilla de verificación generada en: {out_path} ({len(session.candidates)} imágenes)")
+
+
+@feedback_app.command("apply")
+def feedback_apply(
+    answers: Path = typer.Option(..., "--answers", "-a", help="Archivo CSV o JSON con respuestas humanas."),
+    run: Optional[Path] = typer.Option(None, "--run", "-r", help="Carpeta de corrida o archivo manifest.json."),
+    images_dir: Optional[Path] = typer.Option(None, "--images-dir", help="Carpeta directa de imágenes limpias (sin manifest)."),
+    output: Path = typer.Option(Path("feedback_dataset"), "--output", "-o", help="Carpeta destino feedback_dataset/."),
+    source_dir: Optional[list[Path]] = typer.Option(None, "--source-dir", help="Carpeta(s) con las imágenes originales limpias."),
+    inspector: str = typer.Option("", "--inspector", help="Nombre del verificador."),
+    on_duplicate: Literal["skip", "update", "error"] = typer.Option(
+        "skip", "--on-duplicate", help="Política ante SHA-256 ya registrado: skip | update | error."
+    ),
+    allow_custom: bool = typer.Option(
+        False, "--allow-custom/--strict-taxonomy", help="Permitir patologías fuera de la taxonomía inicial."
+    ),
+) -> None:
+    """Aplica un lote de respuestas (CSV o JSON) y exporta imágenes limpias renombradas + CSV/JSONL."""
+    session = _open_feedback_session(run=run, images_dir=images_dir, dataset=output, source_dirs=source_dir)
+    if answers.suffix.lower() == ".json":
+        summary = session.apply_answers_from_json(
+            answers,
+            inspector_name=inspector,
+            on_duplicate=on_duplicate,
+            allow_custom_pathology=allow_custom,
+        )
+    else:
+        summary = session.apply_answers_from_csv(
+            answers,
+            inspector_name=inspector,
+            on_duplicate=on_duplicate,
+            allow_custom_pathology=allow_custom,
+        )
+
+    typer.echo(f"Retroalimentación aplicada en: {session.store.dataset_dir}")
+    typer.echo(f"  Nuevos registros:    {summary.created}")
+    typer.echo(f"  Actualizados:        {summary.updated}")
+    typer.echo(f"  Duplicados omitidos: {summary.skipped_duplicate}")
+    typer.echo(f"  Filas en blanco:     {summary.skipped_blank}")
+    typer.echo(f"  CSV maestro:         {session.store.labels_csv_path}")
+    typer.echo(f"  Log JSONL:           {session.store.log_jsonl_path}")
+    if summary.errors:
+        typer.echo(f"  Errores ({len(summary.errors)}):", err=True)
+        for err in summary.errors:
+            typer.echo(f"    - {err}", err=True)
+        raise typer.Exit(code=1)
+
+
+@feedback_app.command("verify")
+def feedback_verify_interactive(
+    run: Optional[Path] = typer.Option(None, "--run", "-r", help="Carpeta de corrida o archivo manifest.json."),
+    images_dir: Optional[Path] = typer.Option(None, "--images-dir", help="Carpeta directa de imágenes limpias (sin manifest)."),
+    output: Path = typer.Option(Path("feedback_dataset"), "--output", "-o", help="Carpeta destino feedback_dataset/."),
+    source_dir: Optional[list[Path]] = typer.Option(None, "--source-dir", help="Carpeta(s) con las imágenes originales limpias."),
+    inspector: str = typer.Option("", "--inspector", help="Nombre del verificador."),
+    on_duplicate: Literal["skip", "update"] = typer.Option(
+        "update", "--on-duplicate", help="Política si ya existía el SHA-256 (cuando --include-verified)."
+    ),
+    include_verified: bool = typer.Option(
+        False, "--include-verified", help="Incluir también imágenes ya verificadas en feedback_dataset/."
+    ),
+    allow_custom: bool = typer.Option(
+        False, "--allow-custom/--strict-taxonomy", help="Permitir patologías fuera de la taxonomía inicial."
+    ),
+) -> None:
+    """Asistente interactivo en consola para verificar cada imagen (SI / NO / OMITIR) y sus patologías."""
+    session = _open_feedback_session(run=run, images_dir=images_dir, dataset=output, source_dirs=source_dir)
+    queue = session.candidates if include_verified else session.pending_candidates()
+
+    if not queue:
+        typer.echo("No hay imágenes pendientes por verificar en esta corrida.")
+        return
+
+    typer.echo(session.taxonomy.format_catalog_text())
+    typer.echo("\nEscriba '?' en cualquier paso para volver a ver la taxonomía, o 'SALIR' para finalizar.\n")
+
+    processed = 0
+    total = len(queue)
+    for idx, cand in enumerate(queue, start=1):
+        if not include_verified and session.store.has_sha256(cand.sha256):
+            typer.echo(
+                f"[{idx}/{total}] {cand.filename} (sha256={cand.sha256[:12]}) — "
+                "ya verificada en este lote (SHA-256 duplicado), omitida."
+            )
+            continue
+
+        typer.echo("=" * 72)
+        typer.echo(f"[{idx}/{total}] {cand.filename}  (id={cand.image_id}, sha256={cand.sha256[:12]})")
+        prob_txt = f"{cand.probability_crack:.2%}" if cand.probability_crack is not None else "N/A"
+        typer.echo(
+            f"  Modelo: predijo={'SI' if cand.predicted_positive else 'NO'} | "
+            f"prob={prob_txt} | fisuras={cand.cracks_count} | prioridad={cand.governing_priority or 'N/A'}"
+        )
+        typer.echo(f"  Original limpia: {cand.source_image_path or 'NO LOCALIZADA (indique --source-dir)'}")
+        if cand.overlay_path:
+            typer.echo(f"  Overlay ref.:    {cand.overlay_path}")
+
+        while True:
+            raw_v = typer.prompt("Verifica [SI / NO / OMITIR / SALIR]").strip()
+            if raw_v == "?":
+                typer.echo(session.taxonomy.format_catalog_text())
+                continue
+            if raw_v.upper() in ("SALIR", "QUIT", "EXIT", "Q"):
+                typer.echo(f"Sesión finalizada ({processed} imágenes procesadas).")
+                return
+            try:
+                verifica = VerificationDecision.parse(raw_v)
+            except ValueError as exc:
+                typer.echo(f"  Error: {exc}", err=True)
+                continue
+
+            pathologies: list[str] = []
+            fp_tags: list[str] = []
+            restart_image = False
+
+            if verifica == VerificationDecision.SI:
+                while True:
+                    raw_p = typer.prompt(
+                        "Tipo de patología [Nombre1;Nombre2 o índices 1;4, '?' lista, 'VOLVER' cambiar]"
+                    ).strip()
+                    if raw_p == "?":
+                        typer.echo(session.taxonomy.format_catalog_text())
+                        continue
+                    if raw_p.upper() in ("VOLVER", "ATRAS", "ATRÁS", "BACK"):
+                        restart_image = True
+                        break
+                    if raw_p.upper() in ("SALIR", "QUIT", "EXIT"):
+                        typer.echo(f"Sesión finalizada ({processed} imágenes procesadas).")
+                        return
+                    try:
+                        resolved_tokens = session.taxonomy.resolve_selection_tokens(raw_p, verifica=verifica)
+                        pathologies, _ = session.taxonomy.validate_decision_labels(
+                            verifica,
+                            resolved_tokens,
+                            allow_custom_pathology=allow_custom,
+                        )
+                        break
+                    except ValueError as exc:
+                        typer.echo(f"  Error: {exc}", err=True)
+            elif verifica == VerificationDecision.NO:
+                while True:
+                    raw_fp = typer.prompt(
+                        "Falso positivo opcional [Enter=Sin_Patologia | 1..4 o código | 'VOLVER']",
+                        default="",
+                        show_default=False,
+                    ).strip()
+                    if raw_fp == "?":
+                        typer.echo(session.taxonomy.format_catalog_text())
+                        continue
+                    if raw_fp.upper() in ("VOLVER", "ATRAS", "ATRÁS", "BACK"):
+                        restart_image = True
+                        break
+                    if raw_fp.upper() in ("SALIR", "QUIT", "EXIT"):
+                        typer.echo(f"Sesión finalizada ({processed} imágenes procesadas).")
+                        return
+                    try:
+                        resolved_fp = session.taxonomy.resolve_selection_tokens(raw_fp, verifica=verifica)
+                        _, fp_tags = session.taxonomy.validate_decision_labels(
+                            verifica,
+                            false_positive_tags=resolved_fp,
+                            allow_custom_pathology=allow_custom,
+                        )
+                        break
+                    except ValueError as exc:
+                        typer.echo(f"  Error: {exc}", err=True)
+
+            if restart_image:
+                continue
+
+            notes = typer.prompt("Notas opcionales [Enter para omitir]", default="", show_default=False).strip()
+            decision = FeedbackDecisionInput(
+                verifica=verifica,
+                pathologies=pathologies,
+                false_positive_tags=fp_tags,
+                inspector_name=inspector,
+                notes=notes,
+                allow_custom_pathology=allow_custom,
+            )
+            try:
+                res = session.verify_candidate(cand, decision, on_duplicate=on_duplicate)
+                processed += 1
+                exp_info = res.record.exported_relpath or "(sin exportación de imagen)"
+                typer.echo(f"  -> Guardado ({res.action}): {exp_info}")
+                break
+            except Exception as exc:
+                typer.echo(f"  Error al guardar: {exc}", err=True)
+                break
+
+    typer.echo(f"\nVerificación finalizada: {processed} imagen(es) guardadas en {session.store.dataset_dir}")
+
+
+@feedback_app.command("stats")
+def feedback_stats(
+    dataset: Path = typer.Option(Path("feedback_dataset"), "--dataset", "-d", help="Carpeta feedback_dataset/."),
+) -> None:
+    """Muestra estadísticas de balance binario, distribución por patología y concordancia del modelo."""
+    store = FeedbackDatasetStore(dataset_dir=dataset)
+    st = store.get_stats()
+    typer.echo(f"Estadísticas de retroalimentación ({store.dataset_dir}):")
+    typer.echo(f"  Registros totales (SHA-256 únicos): {st.total_records}")
+    typer.echo(f"  Verifica = SI (Positive):           {st.verified_si} (imágenes en disco: {st.positive_images})")
+    typer.echo(f"  Verifica = NO (Negative):           {st.verified_no} (imágenes en disco: {st.negative_images})")
+    typer.echo(f"  Verifica = OMITIR:                  {st.omitted}")
+    typer.echo(
+        f"  Concordancia modelo:                TP={st.model_true_positives}, FP={st.model_false_positives}, "
+        f"TN={st.model_true_negatives}, FN={st.model_false_negatives}"
+    )
+    if st.pathology_counts:
+        typer.echo("\nPatologías confirmadas (SI):")
+        for code, count in st.pathology_counts.items():
+            typer.echo(f"  - {code}: {count}")
+    if st.false_positive_tag_counts:
+        typer.echo("\nEtiquetas de falsos positivos / sin patología (NO):")
+        for code, count in st.false_positive_tag_counts.items():
+            typer.echo(f"  - {code}: {count}")
 
 
 if __name__ == "__main__":

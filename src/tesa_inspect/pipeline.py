@@ -348,6 +348,7 @@ class InspectionPipeline:
             filename=loaded.filename,
             relative_path=loaded.relative_path,
             sha256=loaded.sha256,
+            source_path=str(loaded.source_path),
             metadata=meta,
             qa=qa,
             calibration=calibration,
