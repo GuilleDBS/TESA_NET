@@ -90,6 +90,58 @@ def _first_level_crossing(values: np.ndarray, dt: float, level: float = 0.5) -> 
     return float((idx - 1 + frac) * dt)
 
 
+def _first_level_crossings_batch(samples: np.ndarray, dt: float, level: float = 0.5) -> np.ndarray:
+    """Vectoriza la interpolación lineal del primer cruce por debajo de level sobre una matriz (N, S)."""
+    n_pts, n_steps = samples.shape
+    if n_pts == 0:
+        return np.empty((0,), dtype=np.float64)
+    if n_steps == 0:
+        return np.zeros((n_pts,), dtype=np.float64)
+
+    below = samples < level
+    has_below = np.any(below, axis=1)
+    first_idx = np.argmax(below, axis=1)
+
+    out = np.zeros((n_pts,), dtype=np.float64)
+    out[~has_below] = float((n_steps - 1) * dt)
+
+    valid = has_below & (first_idx > 0)
+    if np.any(valid):
+        rows = np.flatnonzero(valid)
+        idx = first_idx[rows]
+        v_prev = samples[rows, idx - 1].astype(np.float64)
+        v_curr = samples[rows, idx].astype(np.float64)
+        denom = v_prev - v_curr
+        good = (denom > 1e-9) & np.isfinite(denom)
+        safe_denom = np.where(good, denom, 1.0)
+        safe_num = np.where(good, v_prev - level, 0.0)
+        frac = np.where(good, safe_num / safe_denom, np.where(np.isposinf(v_prev), 1.0, 0.0))
+        frac = np.clip(frac, 0.0, 1.0)
+        out[rows] = (idx - 1 + frac) * float(dt)
+    return out
+
+
+def _mask_outside_radii(
+    cand_coords: np.ndarray,
+    excl_coords: np.ndarray,
+    excl_radii: np.ndarray,
+) -> np.ndarray:
+    """Devuelve máscara booleana de candidatos estrictamente fuera de todos los discos de exclusión."""
+    n = cand_coords.shape[0]
+    m = excl_coords.shape[0]
+    keep = np.ones((n,), dtype=bool)
+    if n == 0 or m == 0:
+        return keep
+    # Procesar en bloques acotados (~2 MB) para evitar picos de memoria en fisuras reticulares extensas
+    chunk = max(1, 262_144 // m)
+    for start in range(0, n, chunk):
+        end = min(n, start + chunk)
+        dy = excl_coords[None, :, 0] - cand_coords[start:end, 0:1]
+        dx = excl_coords[None, :, 1] - cand_coords[start:end, 1:2]
+        keep[start:end] = ~np.any(np.hypot(dy, dx) <= excl_radii[None, :], axis=1)
+    return keep
+
+
 def estimate_crack_width(
     skel_analysis: SkeletonAnalysis,
     *,
@@ -106,47 +158,43 @@ def estimate_crack_width(
         return WidthEstimate(0.0, 0.0, 0.0, 0.0, 0.0, (0.0, 0.0), 0)
 
     edt = ndi.distance_transform_edt(filled)
-    raw_skel_vals = np.array([2.0 * float(edt[y, x]) for y, x in all_nodes], dtype=np.float64)
-    width_max_raw_px = float(np.max(raw_skel_vals)) if raw_skel_vals.size else 0.0
+    all_arr = np.asarray(all_nodes, dtype=np.intp)
+    width_max_raw_px = float(2.0 * np.max(edt[all_arr[:, 0], all_arr[:, 1]]))
 
     # 1. Filtrar nodos alejados de bifurcaciones/cruces T y X
     j_nodes = skel_analysis.junction_nodes
-    j_coords = np.array(j_nodes, dtype=np.float64) if j_nodes else np.empty((0, 2), dtype=np.float64)
-    j_radii = (
-        np.array([max(2.5, junction_exclusion_factor * float(edt[jy, jx]) + 0.5) for jy, jx in j_nodes], dtype=np.float64)
-        if j_nodes
-        else np.empty((0,), dtype=np.float64)
-    )
+    if j_nodes:
+        j_idx = np.asarray(j_nodes, dtype=np.intp)
+        j_coords = j_idx.astype(np.float64)
+        j_radii = np.maximum(2.5, junction_exclusion_factor * edt[j_idx[:, 0], j_idx[:, 1]] + 0.5)
+    else:
+        j_coords = np.empty((0, 2), dtype=np.float64)
+        j_radii = np.empty((0,), dtype=np.float64)
 
     ep_nodes = skel_analysis.endpoint_nodes
-    ep_coords = np.array(ep_nodes, dtype=np.float64) if ep_nodes else np.empty((0, 2), dtype=np.float64)
-    ep_radii = (
-        np.array([max(1.5, 0.85 * float(edt[ey, ex])) for ey, ex in ep_nodes], dtype=np.float64)
-        if ep_nodes
-        else np.empty((0,), dtype=np.float64)
-    )
+    if ep_nodes:
+        ep_idx = np.asarray(ep_nodes, dtype=np.intp)
+        ep_coords = ep_idx.astype(np.float64)
+        ep_radii = np.maximum(1.5, 0.85 * edt[ep_idx[:, 0], ep_idx[:, 1]])
+    else:
+        ep_coords = np.empty((0, 2), dtype=np.float64)
+        ep_radii = np.empty((0,), dtype=np.float64)
 
-    deg2_nodes = [n for n in all_nodes if G.degree(n) == 2]
+    deg2_nodes = [n for n, d in G.degree() if d == 2]
     base_candidates = deg2_nodes if deg2_nodes else all_nodes
 
-    def _filter_nodes(nodes: list[tuple[int, int]], exclude_endpoints: bool) -> list[tuple[int, int]]:
-        kept: list[tuple[int, int]] = []
-        for y, x in nodes:
-            if j_coords.shape[0] > 0:
-                dists_j = np.hypot(j_coords[:, 0] - y, j_coords[:, 1] - x)
-                if np.any(dists_j <= j_radii):
-                    continue
-            if exclude_endpoints and ep_coords.shape[0] > 0:
-                dists_e = np.hypot(ep_coords[:, 0] - y, ep_coords[:, 1] - x)
-                if np.any(dists_e <= ep_radii):
-                    continue
-            kept.append((y, x))
-        return kept
+    cand_coords = np.asarray(base_candidates, dtype=np.float64)
+    keep_j = _mask_outside_radii(cand_coords, j_coords, j_radii)
+    keep_both = keep_j.copy()
+    if ep_coords.shape[0] > 0 and np.any(keep_j):
+        keep_both[keep_j] = _mask_outside_radii(cand_coords[keep_j], ep_coords, ep_radii)
 
-    valid_nodes = _filter_nodes(base_candidates, exclude_endpoints=True)
-    if len(valid_nodes) < 3:
-        valid_nodes = _filter_nodes(base_candidates, exclude_endpoints=False)
-    if not valid_nodes:
+    valid_idx = np.flatnonzero(keep_both)
+    if valid_idx.size < 3:
+        valid_idx = np.flatnonzero(keep_j)
+    if valid_idx.size > 0:
+        valid_nodes = [base_candidates[int(i)] for i in valid_idx]
+    else:
         valid_nodes = base_candidates
 
     # 2. Preparar campo escalar continuo (prob_map en V2 o máscara binaria en V1/clásico)
@@ -205,11 +253,9 @@ def estimate_crack_width(
         cval=0.0,
     ).reshape(n_pts, n_steps)
 
-    widths = np.empty(n_pts, dtype=np.float64)
-    for i in range(n_pts):
-        d_pos = _first_level_crossing(samples_pos[i], ray_step_px, level=level)
-        d_neg = _first_level_crossing(samples_neg[i], ray_step_px, level=level)
-        widths[i] = max(0.5, d_pos + d_neg)
+    d_pos = _first_level_crossings_batch(samples_pos, ray_step_px, level=level)
+    d_neg = _first_level_crossings_batch(samples_neg, ray_step_px, level=level)
+    widths = np.maximum(0.5, d_pos + d_neg)
 
     crit_idx = int(np.argmax(widths))
     crit_y, crit_x = nodes_with_normals[crit_idx][0]

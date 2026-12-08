@@ -143,6 +143,8 @@ class OnnxInspectionEngine:
 
     def _run_in_batches(self, tiles_rgb: list[np.ndarray], max_batch_size: int = 16) -> np.ndarray:
         """Ejecuta inferencia en mini-lotes acotados respetando batch estático (evita OOM y errores bs=1)."""
+        if not tiles_rgb:
+            raise ValueError("tiles_rgb no puede estar vacío en _run_in_batches.")
         chunk_size = self.fixed_batch_size if self.fixed_batch_size is not None else max(1, int(max_batch_size))
         outputs: list[np.ndarray] = []
         n_total = len(tiles_rgb)
@@ -218,6 +220,8 @@ class OnnxInspectionEngine:
             for x0 in xs:
                 y1 = min(h, y0 + self.tile_h)
                 x1 = min(w, x0 + self.tile_w)
+                if roi is not None and not np.any(roi[y0:y1, x0:x1]):
+                    continue
                 crop = rgb[y0:y1, x0:x1]
                 if crop.shape[0] != self.tile_h or crop.shape[1] != self.tile_w:
                     interp = cv2.INTER_AREA if (crop.shape[0] > self.tile_h or crop.shape[1] > self.tile_w) else cv2.INTER_LINEAR
@@ -227,67 +231,77 @@ class OnnxInspectionEngine:
                 tiles.append(crop_resized)
                 boxes.append((y0, x0, y1, x1))
 
-        raw_out = self._run_in_batches(tiles, max_batch_size=max_batch_size)
-
-        prob_acc = np.zeros((h, w), dtype=np.float32)
-        weight_acc = np.zeros((h, w), dtype=np.float32)
-        tile_probs: list[float] = []
-
-        is_segmentation = (self.model_card.model_type == "segmentation") or (raw_out.ndim == 4)
-
-        if is_segmentation:
-            probs_batch = self._extract_segmentation_probs(raw_out)
-            for idx, (y0, x0, y1, x1) in enumerate(boxes):
-                pm = probs_batch[idx]
-                if pm.shape != (y1 - y0, x1 - x0):
-                    pm = cv2.resize(pm.astype(np.float32), (x1 - x0, y1 - y0), interpolation=cv2.INTER_LINEAR)
-                prob_acc[y0:y1, x0:x1] += pm
-                weight_acc[y0:y1, x0:x1] += 1.0
-                tile_probs.append(float(np.max(pm)))
-
-            prob_map = np.divide(prob_acc, np.maximum(weight_acc, 1e-6))
-            if roi is not None:
-                prob_map = np.where(roi, prob_map, 0.0)
-            binary_mask = decode_probability_mask(
-                prob_map,
-                threshold=self.model_card.threshold,
-                min_area_px=min_area_px,
+        if not tiles:
+            output_shape = self.session.get_outputs()[0].shape
+            is_segmentation = (self.model_card.model_type == "segmentation") or (
+                isinstance(output_shape, (list, tuple)) and len(output_shape) == 4
             )
-            if roi is not None:
-                binary_mask = binary_mask & roi
-                global_prob = float(np.max(prob_map[roi])) if np.any(roi) else 0.0
-            else:
-                global_prob = float(np.max(prob_map)) if prob_map.size else 0.0
-            backend_name = "onnx_segmentation"
-            use_prob_for_width = True
+            prob_map = np.zeros((h, w), dtype=np.float32)
+            binary_mask = np.zeros((h, w), dtype=bool)
+            global_prob = 0.0
+            backend_name = "onnx_segmentation" if is_segmentation else "onnx_classifier_tiling"
+            use_prob_for_width = is_segmentation
         else:
-            probs_1d = self._infer_logits_to_probs(raw_out).reshape(-1)
-            for idx, (y0, x0, y1, x1) in enumerate(boxes):
-                p_val = float(probs_1d[idx])
-                if roi is None or np.any(roi[y0:y1, x0:x1]):
-                    tile_probs.append(p_val)
-                prob_acc[y0:y1, x0:x1] += p_val
-                weight_acc[y0:y1, x0:x1] += 1.0
+            raw_out = self._run_in_batches(tiles, max_batch_size=max_batch_size)
 
-            prob_map = np.divide(prob_acc, np.maximum(weight_acc, 1e-6))
-            if roi is not None:
-                prob_map = np.where(roi, prob_map, 0.0)
-            global_prob = float(max(tile_probs)) if tile_probs else 0.0
-            predicted_pos = global_prob >= self.model_card.threshold
-            effective_roi = prob_map >= min(roi_prob_threshold, self.model_card.threshold)
-            if roi is not None:
-                effective_roi = effective_roi & roi
+            prob_acc = np.zeros((h, w), dtype=np.float32)
+            weight_acc = np.zeros((h, w), dtype=np.float32)
+            tile_probs: list[float] = []
 
-            if predicted_pos and np.any(effective_roi):
-                binary_mask, _ = segment_cracks_classic(
-                    rgb,
-                    roi_mask=effective_roi,
+            is_segmentation = (self.model_card.model_type == "segmentation") or (raw_out.ndim == 4)
+
+            if is_segmentation:
+                probs_batch = self._extract_segmentation_probs(raw_out)
+                for idx, (y0, x0, y1, x1) in enumerate(boxes):
+                    pm = probs_batch[idx]
+                    if pm.shape != (y1 - y0, x1 - x0):
+                        pm = cv2.resize(pm.astype(np.float32), (x1 - x0, y1 - y0), interpolation=cv2.INTER_LINEAR)
+                    prob_acc[y0:y1, x0:x1] += pm
+                    weight_acc[y0:y1, x0:x1] += 1.0
+                    tile_probs.append(float(np.max(pm)))
+
+                prob_map = np.divide(prob_acc, np.maximum(weight_acc, 1e-6))
+                if roi is not None:
+                    prob_map = np.where(roi, prob_map, 0.0)
+                binary_mask = decode_probability_mask(
+                    prob_map,
+                    threshold=self.model_card.threshold,
                     min_area_px=min_area_px,
                 )
+                if roi is not None:
+                    binary_mask = binary_mask & roi
+                    global_prob = float(np.max(prob_map[roi])) if np.any(roi) else 0.0
+                else:
+                    global_prob = float(np.max(prob_map)) if prob_map.size else 0.0
+                backend_name = "onnx_segmentation"
+                use_prob_for_width = True
             else:
-                binary_mask = np.zeros((h, w), dtype=bool)
-            backend_name = "onnx_classifier_tiling"
-            use_prob_for_width = False
+                probs_1d = self._infer_logits_to_probs(raw_out).reshape(-1)
+                for idx, (y0, x0, y1, x1) in enumerate(boxes):
+                    p_val = float(probs_1d[idx])
+                    tile_probs.append(p_val)
+                    prob_acc[y0:y1, x0:x1] += p_val
+                    weight_acc[y0:y1, x0:x1] += 1.0
+
+                prob_map = np.divide(prob_acc, np.maximum(weight_acc, 1e-6))
+                if roi is not None:
+                    prob_map = np.where(roi, prob_map, 0.0)
+                global_prob = float(max(tile_probs)) if tile_probs else 0.0
+                predicted_pos = global_prob >= self.model_card.threshold
+                effective_roi = prob_map >= min(roi_prob_threshold, self.model_card.threshold)
+                if roi is not None:
+                    effective_roi = effective_roi & roi
+
+                if predicted_pos and np.any(effective_roi):
+                    binary_mask, _ = segment_cracks_classic(
+                        rgb,
+                        roi_mask=effective_roi,
+                        min_area_px=min_area_px,
+                    )
+                else:
+                    binary_mask = np.zeros((h, w), dtype=bool)
+                backend_name = "onnx_classifier_tiling"
+                use_prob_for_width = False
 
         certainty = max(global_prob, 1.0 - global_prob)
         is_uncertain = certainty < self.certainty_threshold

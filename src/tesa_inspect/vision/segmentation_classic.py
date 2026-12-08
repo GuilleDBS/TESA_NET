@@ -96,42 +96,85 @@ def segment_cracks_classic(
         roi = roi_mask.astype(bool)
         if roi.shape != (h, w):
             roi = cv2.resize(roi.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST).astype(bool)
+        row_idx = np.flatnonzero(np.any(roi, axis=1))
+        if row_idx.size == 0:
+            empty = np.zeros((h, w), dtype=bool)
+            return empty, np.zeros((h, w), dtype=np.float32)
+        col_idx = np.flatnonzero(np.any(roi, axis=0))
+        roi_y0, roi_y1 = int(row_idx[0]), int(row_idx[-1]) + 1
+        roi_x0, roi_x1 = int(col_idx[0]), int(col_idx[-1]) + 1
     else:
         roi = np.ones((h, w), dtype=bool)
-
-    if not np.any(roi):
-        empty = np.zeros((h, w), dtype=bool)
-        return empty, np.zeros((h, w), dtype=np.float32)
+        if h == 0 or w == 0:
+            empty = np.zeros((h, w), dtype=bool)
+            return empty, np.zeros((h, w), dtype=np.float32)
+        roi_y0, roi_y1 = 0, h
+        roi_x0, roi_x1 = 0, w
 
     noise_sigma = _estimate_noise_sigma(gray, roi)
-
-    # Apertura 3×3 previa al cierre: suprime picos brillantes de ruido (+3.5*sigma) sin erosionar fisuras oscuras
-    k3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    base_for_close = cv2.morphologyEx(gray_u8, cv2.MORPH_OPEN, k3)
 
     # Escalas hasta ~32 % del lado menor (cubre fisuras anchas 45-100+ px sin ahuecarlas y rápido vía pirámide)
     max_allowed_k = _ensure_odd(max(7, min(121, int(round(0.32 * min(h, w))))))
     effective_scales = sorted({_ensure_odd(min(s, max_allowed_k)) for s in scales_px})
 
-    response = np.zeros((h, w), dtype=np.float32)
+    if not effective_scales:
+        empty = np.zeros((h, w), dtype=bool)
+        return empty, np.zeros((h, w), dtype=np.float32)
+
+    # Recortar al bounding box de la ROI con margen suficiente para soporte completo de apertura 3×3 + cierre multiescala
+    # - Para k <= 35: apertura 3×3 (radio 2) + cierre k×k (radio k - 1) -> soporte exacto k + 1 (+1 resguardo = k + 2)
+    # - Para k > 35 (pirámide): cierre ks×ks en escala 1/ds + remuestreo INTER_AREA/INTER_LINEAR -> (ks + 1) * ds + 2
+    pad = 0
+    ds_step = 1
+    for k in effective_scales:
+        if k <= 35:
+            pad = max(pad, k + 2)
+        else:
+            ds = max(2, k // 25)
+            ks = _ensure_odd(int(round(k / ds)))
+            pad = max(pad, (ks + 1) * ds + 2)
+            ds_step = math.lcm(ds_step, ds)
+
+    crop_y0 = max(0, roi_y0 - pad)
+    crop_x0 = max(0, roi_x0 - pad)
+    crop_y1 = min(h, roi_y1 + pad)
+    crop_x1 = min(w, roi_x1 + pad)
+    # Alinear bordes del recorte a múltiplos de ds para preservar la fase de submuestreo INTER_AREA en escalas k > 35
+    if 1 < ds_step <= 12:
+        crop_y0 = (crop_y0 // ds_step) * ds_step
+        crop_x0 = (crop_x0 // ds_step) * ds_step
+        crop_y1 = min(h, ((crop_y1 + ds_step - 1) // ds_step) * ds_step)
+        crop_x1 = min(w, ((crop_x1 + ds_step - 1) // ds_step) * ds_step)
+
+    gray_u8_crop = gray_u8[crop_y0:crop_y1, crop_x0:crop_x1]
+    gray_crop = gray[crop_y0:crop_y1, crop_x0:crop_x1]
+    ch, cw = gray_u8_crop.shape[:2]
+
+    # Apertura 3×3 previa al cierre: suprime picos brillantes de ruido (+3.5*sigma) sin erosionar fisuras oscuras
+    k3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    base_for_close = cv2.morphologyEx(gray_u8_crop, cv2.MORPH_OPEN, k3)
+
+    response_crop = np.zeros((ch, cw), dtype=np.float32)
     for k in effective_scales:
         if k <= 35:
             kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
             env = cv2.morphologyEx(base_for_close, cv2.MORPH_CLOSE, kernel).astype(np.float32)
         else:
             ds = max(2, k // 25)
-            small_w, small_h = max(4, w // ds), max(4, h // ds)
+            small_w, small_h = max(4, cw // ds), max(4, ch // ds)
             small = cv2.resize(base_for_close, (small_w, small_h), interpolation=cv2.INTER_AREA)
             ks = _ensure_odd(int(round(k / ds)))
             ker_s = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ks, ks))
             env_s = cv2.morphologyEx(small, cv2.MORPH_CLOSE, ker_s)
-            env = cv2.resize(env_s, (w, h), interpolation=cv2.INTER_LINEAR).astype(np.float32)
-        bh = np.clip(env - gray, 0.0, 255.0)
-        np.maximum(response, bh, out=response)
+            env = cv2.resize(env_s, (cw, ch), interpolation=cv2.INTER_LINEAR).astype(np.float32)
+        bh = np.clip(env - gray_crop, 0.0, 255.0)
+        np.maximum(response_crop, bh, out=response_crop)
 
     # Confinar estrictamente la respuesta al interior de la ROI ANTES de la histéresis (evita fugas externas)
-    response_roi = np.where(roi, response, 0.0)
-    roi_vals = response_roi[roi]
+    response_roi = np.zeros((h, w), dtype=np.float32)
+    roi_crop = roi[crop_y0:crop_y1, crop_x0:crop_x1]
+    response_roi[crop_y0:crop_y1, crop_x0:crop_x1] = np.where(roi_crop, response_crop, 0.0)
+    roi_vals = response_crop[roi_crop]
 
     # Estadísticos del fondo sobre el 65 % inferior: inmune a fisuras anchas que ocupen >10-25 % de la ROI
     q65 = float(np.percentile(roi_vals, 65))
